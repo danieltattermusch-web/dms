@@ -12,6 +12,7 @@
     location.href = 'dms://' + cmd;
   }
   function sendColor(c) { try { if (window.DMSApp) window.DMSApp.color(c); } catch (e) {} }
+  function native(m, v) { try { if (window.DMSApp && window.DMSApp[m]) window.DMSApp[m](v); } catch (e) {} }
 
   var REFRESH = "M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z";
   var GEAR = "M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z";
@@ -172,10 +173,10 @@
       if (dist >= 65) { p.classList.add('spin'); p.style.transform = 'translateY(104px)'; app('reload'); }
       else p.style.opacity = 0;
     } else if (mode === 'reply') {
-      var q = bubble('dms-rep');
-      q.style.opacity = 0;
       if (dist >= 55) reply(tgt, x0, y0);
     }
+    var q = document.getElementById('dms-rep');
+    if (q) { q.style.opacity = 0; q.style.transform = 'translateX(0)'; }
     mode = null; dist = 0;
   }
   window.addEventListener('touchend', touchEnd, true);
@@ -205,19 +206,68 @@
       });
     }
   }
+  function press(t, x, y, phase) {
+    var o = { bubbles: true, cancelable: true, clientX: x, clientY: y, screenX: x, screenY: y, view: window };
+    try {
+      if (phase === 'down') {
+        t.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ pointerType: 'touch', isPrimary: true, pointerId: 77 }, o)));
+        var touch = new Touch({ identifier: 77, target: t, clientX: x, clientY: y, screenX: x, screenY: y, pageX: x, pageY: y });
+        t.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [touch], targetTouches: [touch], changedTouches: [touch] }));
+        t.dispatchEvent(new MouseEvent('mousedown', o));
+      } else {
+        t.dispatchEvent(new PointerEvent('pointercancel', Object.assign({ pointerType: 'touch', isPrimary: true, pointerId: 77 }, o)));
+        t.dispatchEvent(new TouchEvent('touchcancel', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [] }));
+        t.dispatchEvent(new MouseEvent('contextmenu', o));
+      }
+    } catch (e) {}
+  }
+  var replying = false;
+  window.__dmsReply = function (el) { var r = el.getBoundingClientRect(); reply(el, r.left + 10, r.top + 5); };
   function reply(t, x, y) {
-    if (!t) return;
+    if (!t || replying) return;
+    replying = true;
     hover(t, x, y);
     setTimeout(function () {
       var c = replyControl(y);
-      if (!c) { try { t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window })); } catch (e) {} }
+      if (c) return done(c);
+      press(t, x, y, 'down'); // no reply button on hover: a long press opens Instagram's message menu
       setTimeout(function () {
-        c = c || replyControl(y);
-        if (!c) return;
-        c.click();
-        setTimeout(function () { var box = document.querySelector('[role="textbox"][contenteditable="true"],textarea'); if (box) box.focus(); }, 150);
-      }, c ? 0 : 350);
-    }, 120);
+        press(t, x, y, 'up');
+        setTimeout(function () { done(replyControl(y), t); }, 300);
+      }, 650);
+    }, 150);
+  }
+  function done(c, t) {
+    replying = false;
+    if (c) {
+      c.click();
+      setTimeout(function () { var box = document.querySelector('[role="textbox"][contenteditable="true"],textarea'); if (box) box.focus(); }, 150);
+      return;
+    }
+    native('diag', diag(t));
+    native('toast', 'Odpověď tahem zatím nejde. V ⚙ zkopíruj „Záznam odpovědi“ a pošli ho Claudovi.');
+  }
+  /** How Instagram builds a message on the page: tags, roles and button labels only, never message text. */
+  function diag(t) {
+    var out = ['DMS ' + new Date().toISOString().slice(0, 16), 'předci:'];
+    for (var el = t, i = 0; el && el !== document.body && i < 14; el = el.parentElement, i++) {
+      var r = el.getBoundingClientRect();
+      out.push(i + ' ' + el.tagName.toLowerCase() + (el.getAttribute('role') ? ' role=' + el.getAttribute('role') : '') +
+        (el.getAttribute('aria-label') ? ' aria="' + el.getAttribute('aria-label').slice(0, 30) + '"' : '') +
+        (el.getAttribute('tabindex') ? ' tab=' + el.getAttribute('tabindex') : '') + ' děti=' + el.childElementCount +
+        ' ' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    }
+    var seen = {}, labels = [];
+    var a = document.querySelectorAll('[aria-label]');
+    for (var j = 0; j < a.length; j++) {
+      var l = (a[j].getAttribute('aria-label') || '').replace(/ od .*/, ' od …').slice(0, 40);
+      if (visible(a[j]) && !seen[l]) { seen[l] = 1; labels.push(a[j].tagName.toLowerCase() + ':' + l); }
+    }
+    out.push('popisky: ' + labels.join(' | '));
+    var m = document.querySelectorAll('[role="menu"] *,[role="dialog"] [role="button"],[role="menuitem"]'), menu = [];
+    for (var k = 0; k < m.length && menu.length < 20; k++) if (!m[k].childElementCount && visible(m[k])) menu.push(m[k].textContent.trim().slice(0, 25));
+    out.push('menu: ' + menu.join(' | '));
+    return out.join('\n').slice(0, 4000);
   }
 
   // ---- a shared post or reel: hide the others

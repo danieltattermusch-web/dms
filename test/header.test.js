@@ -31,6 +31,12 @@ const m=await p.$eval('#m1',e=>{const r=e.getBoundingClientRect();return {x:r.le
 await touch([...Array(10)].map((_,i)=>({x:m.x+i*14,y:m.y})));
 t('swipe right on message -> reply',await p.evaluate(()=>window.replied===1));
 t('composer focused',await p.evaluate(()=>document.activeElement&&document.activeElement.id==='box'));
+t('swipe indicator hidden afterwards',await p.$eval('#dms-rep',e=>getComputedStyle(e).opacity==='0'));
+await p.evaluate(()=>{const m=document.getElementById('m1');m.parentElement.onmouseover=null;m.parentElement.querySelector('.tools').remove();window.replied=0;let tm;
+ m.addEventListener('touchstart',()=>{tm=setTimeout(()=>{const d=document.createElement('div');d.setAttribute('role','dialog');d.innerHTML='<div role=button onclick="window.replied=2"><span>Odpovědět</span></div><div role=button><span>Kopírovat</span></div>';document.body.appendChild(d)},500)});
+ m.addEventListener('touchcancel',()=>{});m.addEventListener('touchend',()=>clearTimeout(tm));});
+await touch([...Array(10)].map((_,i)=>({x:m.x+i*14,y:m.y})));await p.waitForTimeout(900);
+t('long-press menu -> Odpovědět',await p.evaluate(()=>window.replied===2));
 await p.click('#av');await p.waitForLoadState();t('avatar -> story',new URL(p.url()).pathname==='/stories/venus/');
 // no bridge: dms:// link instead
 const p2=await ctx.newPage();let asked=null;await p2.route('**/*',r=>{const u=r.request().url();if(u.startsWith('dms:')){asked=u;return r.abort()}r.fulfill({contentType:'text/html; charset=utf-8',body:body(inboxHead+list)})});
