@@ -49,6 +49,7 @@ public class SettingsActivity extends Activity {
         row("Zkontrolovat novou verzi", "Máš verzi " + Updater.current(this), new Runnable() { public void run() { check(); } });
         final String repo = Ui.prefs(this).getString("repo", "");
         row("Adresa na GitHubu", repo.isEmpty() ? "Nevyplněno (jméno/repozitář)" : repo, new Runnable() { public void run() { askRepo(repo); } });
+        row("Stáhnout v prohlížeči", "Když tlačítko nefunguje: stáhni APK a otevři ho", new Runnable() { public void run() { browser(); } });
         row("Aktualizovat ze souboru", "Vyber stažený APK", new Runnable() { public void run() {
             try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1); } catch (Exception e) { say("Nejde otevřít výběr souborů."); } } });
 
@@ -84,7 +85,17 @@ public class SettingsActivity extends Activity {
                     if (mayInstall()) Updater.installFromWeb(SettingsActivity.this, apk, st); } }).show();
         } });
     }
-    private final Updater.Status st = new Updater.Status() { public void say(String s) { SettingsActivity.this.say(s); } };
+    private final Updater.Ready st = new Updater.Ready() {
+        public void say(String s) { SettingsActivity.this.say(s); }
+        public void install() {
+            try { startActivity(Updater.installIntent()); say("Potvrď instalaci v okně Androidu."); }
+            catch (Exception e) { say("Instalátor se neotevřel, stáhni verzi v prohlížeči."); browser(); }
+        }
+    };
+    private void browser() {
+        String repo = Ui.prefs(this).getString("repo", "");
+        go(new Intent(Intent.ACTION_VIEW, Uri.parse(Rules.isRepo(repo) ? "https://github.com/" + repo + "/releases/latest" : "https://github.com/")));
+    }
     private boolean mayInstall() {
         try { if ((Boolean) getPackageManager().getClass().getMethod("canRequestPackageInstalls").invoke(getPackageManager())) return true; }
         catch (Exception e) { return true; }

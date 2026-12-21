@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.dmka"
-    android:versionCode="4" android:versionName="4.0">
+    android:versionCode="5" android:versionName="5.0">
   <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -26,6 +26,6 @@
       <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
     </service>
     <receiver android:name=".ReplyReceiver" android:exported="false"/>
-    <receiver android:name=".InstallReceiver" android:exported="false"/>
+    <provider android:name=".Files" android:authorities="app.dmka.files" android:exported="false" android:grantUriPermissions="true"/>
   </application>
 </manifest>

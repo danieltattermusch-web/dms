@@ -1,10 +1,8 @@
 package app.dmka;
 
-import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
-import android.content.pm.PackageInstaller;
 import android.os.Handler;
 import android.os.Looper;
 import java.io.*;
@@ -62,24 +60,21 @@ final class Updater {
             catch (Exception e) { say(s, "Stažení se nepovedlo."); }
         } }.start();
     }
-    /** Runs off the main thread. */
+    interface Ready extends Status { void install(); }
+    /** Runs off the main thread. Saves the APK, checks it is DMS, then asks the screen to open Android's installer. */
     static void install(Context ctx, InputStream in, Status s) throws IOException {
         Context c = ctx.getApplicationContext();
-        File f = new File(c.getCacheDir(), "update.apk");
+        File f = Files.apk(c);
         try (OutputStream o = new FileOutputStream(f)) { copy(in, o); } finally { in.close(); }
         PackageInfo p = c.getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
         if (p == null || !c.getPackageName().equals(p.packageName)) { f.delete(); say(s, "Tohle není instalační soubor DMS."); return; }
         if (p.versionCode < current(c)) { f.delete(); say(s, "Tento soubor je starší než nainstalovaná verze."); return; }
-        PackageInstaller pi = c.getPackageManager().getPackageInstaller();
-        PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        sp.setAppPackageName(c.getPackageName());
-        int id = pi.createSession(sp);
-        try (PackageInstaller.Session ss = pi.openSession(id)) {
-            try (OutputStream o = ss.openWrite("base", 0, f.length()); InputStream i = new FileInputStream(f)) { copy(i, o); ss.fsync(o); }
-            ss.commit(PendingIntent.getBroadcast(c, id, new Intent(c, InstallReceiver.class),
-                PendingIntent.FLAG_UPDATE_CURRENT | (1 << 25) /* mutable: Android adds the result */).getIntentSender());
-        } finally { f.delete(); }
-        say(s, "Potvrď instalaci v okně Androidu.");
+        final Status st = s;
+        UI.post(new Runnable() { public void run() { if (st instanceof Ready) ((Ready) st).install(); } });
+    }
+    static Intent installIntent() {
+        return new Intent(Intent.ACTION_INSTALL_PACKAGE).setData(Files.APK)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra(Intent.EXTRA_RETURN_RESULT, false);
     }
     private static void say(final Status s, final String t) { UI.post(new Runnable() { public void run() { s.say(t); } }); }
     private static HttpURLConnection open(String u) throws IOException {

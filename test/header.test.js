@@ -12,7 +12,7 @@ await p.goto('https://www.instagram.com/direct/inbox/');await p.evaluate(g);awai
 t('back becomes refresh',await p.$eval('#back',e=>e.hasAttribute('data-dms-refresh')));
 t('arrow icon hidden',!await p.isVisible('#back svg'));
 await p.click('#back');let c=await p.evaluate(()=>calls);t('refresh tap reloads, not back',c.includes('reload')&&!(await p.title()).includes('BACK'));
-t('gear next to compose',await p.$eval('#comp',e=>e.previousElementSibling&&e.previousElementSibling.hasAttribute('data-dms-gear')));
+t('gear left, next to refresh',await p.$eval('#back',e=>e.nextElementSibling&&e.nextElementSibling.hasAttribute('data-dms-gear')));
 await p.click('[data-dms-gear]');t('gear opens settings',(await p.evaluate(()=>calls)).includes('settings'));
 t('page colour sent',(await p.evaluate(()=>calls)).some(x=>x.startsWith('color:rgb(12, 16, 20)')));
 await p.evaluate(()=>window.__dmsUpd(1));t('update dot',await p.$eval('[data-dms-gear]',e=>e.classList.contains('dms-upd')));

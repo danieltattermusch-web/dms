@@ -6,7 +6,7 @@
   var app = window.DMSApp || { reload: function () { location.reload(); }, settings: function () {}, color: function () {} };
   var REFRESH = "M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z";
   var GEAR = "M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z";
-  function mask(d) { return 'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\'><path d=\'' + d + '\'/></svg>") center/contain no-repeat'; }
+  function mask(d, line) { return 'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\'><path ' + (line ? 'fill=\'none\' stroke=\'black\' stroke-width=\'1.7\' stroke-linejoin=\'round\' ' : '') + 'd=\'' + d + '\'/></svg>") center/contain no-repeat'; }
   var icon = 'content:"";display:block;width:var(--dms-s,24px);height:var(--dms-s,24px);background:currentColor;';
   var css = 'a[href="/"],a[href^="/explore/"],a[href^="/reels/"],a[href^="/create/"],a[href^="intent:"],' +
     'a[href^="instagram:"],a[href*="play.google.com"],a[href*="apps.apple.com"],[data-dmka-hide]{display:none!important}' +
@@ -14,8 +14,8 @@
     '[data-dms-refresh]>*{display:none!important}' +
     '[data-dms-refresh]::after{' + icon + '-webkit-mask:' + mask(REFRESH) + '}' +
     '[data-dms-gear]{display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}' +
-    '[data-dms-gear]::after{' + icon + '-webkit-mask:' + mask(GEAR) + '}' +
-    '[data-dms-gear].dms-upd::before{content:"";position:absolute;margin:-18px -18px 0 0;width:8px;height:8px;border-radius:4px;background:#ff3b30}' +
+    '[data-dms-gear]::after{' + icon + '-webkit-mask:' + mask(GEAR, true) + '}' +
+    '[data-dms-gear]{position:relative}[data-dms-gear].dms-upd::before{content:"";position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:4px;background:#ff3b30}' +
     '#dms-float{position:fixed;top:10px;right:10px;width:40px;height:40px;border-radius:20px;z-index:2147483646;background:rgba(127,127,127,.25)}' +
     '#dms-pull{position:fixed;left:50%;top:-44px;width:36px;height:36px;margin-left:-18px;border-radius:18px;z-index:2147483647;' +
     'background:rgba(127,127,127,.3);display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0}' +
@@ -72,22 +72,24 @@
       if (!b.hasAttribute('data-dms-refresh')) { b.style.setProperty('--dms-s', Math.round(back.getBoundingClientRect().width || 24) + 'px'); b.setAttribute('data-dms-refresh', ''); b.setAttribute('aria-label', 'Načíst znovu'); }
       ok = true;
     }
-    if (compose) {
-      var c = clickable(compose), g = document.querySelector('[data-dms-gear]:not(#dms-float)');
-      if (!g || g.nextElementSibling !== c) {
+    var anchor = back ? clickable(back) : compose ? clickable(compose) : null;
+    if (anchor) {
+      var g = document.querySelector('[data-dms-gear]:not(#dms-float)');
+      var place = back ? anchor.nextElementSibling : anchor.previousElementSibling;
+      if (!g || place !== g) {
         if (g) g.remove();
         g = document.createElement('div');
         g.setAttribute('data-dms-gear', ''); g.setAttribute('role', 'button'); g.setAttribute('aria-label', 'Nastavení DMS');
-        var r = c.getBoundingClientRect(), w = Math.round(compose.getBoundingClientRect().width || 24);
-        g.style.cssText = 'width:' + Math.max(r.width, 40) + 'px;height:' + Math.max(r.height, 40) + 'px;margin-right:4px;--dms-s:' + w + 'px';
-        c.parentNode.insertBefore(g, c);
+        var r = anchor.getBoundingClientRect(), w = Math.round((back || compose).getBoundingClientRect().width || 24);
+        g.style.cssText = 'width:' + Math.max(r.width, 40) + 'px;height:' + Math.max(r.height, 40) + 'px;--dms-s:' + w + 'px';
+        anchor.parentNode.insertBefore(g, back ? anchor.nextSibling : anchor);
       }
       g.classList.toggle('dms-upd', upd);
       ok = true;
     }
     if (ok && flt) flt.remove();
     // Instagram changed its header: a floating gear, so settings stay reachable.
-    if (!compose && !flt && Date.now() - inboxSince > 2500) {
+    if (!ok && !flt && Date.now() - inboxSince > 2500) {
       flt = document.createElement('div'); flt.id = 'dms-float'; flt.setAttribute('data-dms-gear', ''); flt.setAttribute('role', 'button');
       document.body.appendChild(flt);
     }
