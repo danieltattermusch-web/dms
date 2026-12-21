@@ -4,7 +4,7 @@ const nav=`<div id=nav style="position:fixed;bottom:0"><div><a href="/">h</a></d
 const row=(n,x)=>`<div role=button onclick="document.title+='${x}'"><div><span>${n}</span></div><div><span>Ahoj · 2 h</span></div></div>`;
 const page_=`<body><div id=app><header><input placeholder=Hledat></header><div role=button onclick="document.title+='NOTE'"><span>Petr</span></div><div id=list>${row('Petr','P')}${row('Eva','E1')}${row('Eva','E2')}</div><a id=prof href="/petr/">prof</a><a id=ext href="https://seznam.cz/">x</a><div role=textbox id=tb contenteditable>t</div>${nav}</div></body>`;
 (async()=>{const b=await chromium.launch(process.env.CH?{executablePath:process.env.CH}:{});const p=await b.newPage({viewport:{width:360,height:780}});
-await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:page_}));
+await p.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:page_}));
 let bad=0;const t=(n,c)=>{console.log((c?'ok   ':'FAIL ')+n);if(!c)bad++};
 await p.goto('https://www.instagram.com/direct/inbox/');await p.evaluate(g);await p.evaluate(g);await p.waitForTimeout(300);
 t('tab bar hidden',!await p.isVisible('#nav'));t('list visible',await p.isVisible('#list'));t('composer visible',await p.isVisible('#tb'));t('search visible',await p.isVisible('input'));

@@ -29,8 +29,8 @@ public class MainActivity extends Activity {
     private static final int PICK = 1, PERM_MEDIA = 2, PERM_NOTIF = 3;
     private final Handler ui = new Handler();
     private FrameLayout root, holder;
-    private LinearLayout bar;
-    private TextView update;
+    private boolean upd;
+    private int barColor;
     private View cover, offline, custom;
     private WebChromeClient.CustomViewCallback customCb;
     private WebView web;
@@ -46,36 +46,21 @@ public class MainActivity extends Activity {
         if (!night) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10 /* light navigation bar */);
 
         root = new FrameLayout(this);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(16), 0, dp(4), 0);
-        TextView t = Ui.text(this, "DMS", 16, R.color.fg);
-        t.setTypeface(null, 1);
-        bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-        update = Ui.text(this, "Aktualizovat", 14, R.color.accent);
-        update.setPadding(dp(12), dp(12), dp(12), dp(12));
-        update.setVisibility(View.GONE);
-        update.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { settings(); } });
-        bar.addView(update);
-        bar.addView(icon("↻", "Načíst znovu", new View.OnClickListener() { public void onClick(View v) { web.reload(); } }));
-        bar.addView(icon("⚙", "Nastavení", new View.OnClickListener() { public void onClick(View v) { settings(); } }));
-        col.addView(bar, new LinearLayout.LayoutParams(-1, dp(44)));
         holder = new FrameLayout(this);
-        col.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1));
-        root.addView(col);
+        root.addView(holder);
         setContentView(root);
+        int saved = Ui.prefs(this).getInt("bg", 0);
+        if (saved != 0) bars(saved);
 
         FrameLayout c = new FrameLayout(this);
-        c.setBackgroundColor(getColor(R.color.bg));
+        c.setBackgroundColor(barColor != 0 ? barColor : getColor(R.color.bg));
         c.setClickable(true);
         c.addView(new ProgressBar(this), new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
         cover = c;
         LinearLayout o = new LinearLayout(this);
         o.setOrientation(LinearLayout.VERTICAL);
         o.setGravity(Gravity.CENTER);
-        o.setBackgroundColor(getColor(R.color.bg));
+        o.setBackgroundColor(barColor != 0 ? barColor : getColor(R.color.bg));
         o.setClickable(true);
         o.addView(Ui.text(this, "Instagram se nepodařilo načíst", 16, R.color.fg));
         Button again = new Button(this);
@@ -96,7 +81,7 @@ public class MainActivity extends Activity {
     private void makeWeb(boolean night) {
         holder.removeAllViews();
         web = new WebView(this);
-        web.setBackgroundColor(getColor(R.color.bg));
+        web.setBackgroundColor(barColor != 0 ? barColor : getColor(R.color.bg));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -110,6 +95,7 @@ public class MainActivity extends Activity {
         try { // keep the page alive in the background, so coming back is instant
             WebView.class.getMethod("setRendererPriorityPolicy", int.class, boolean.class).invoke(web, 2, false);
         } catch (Exception ignored) { }
+        web.addJavascriptInterface(new Bridge(), "DMSApp");
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         web.setDownloadListener(new DownloadListener() {
@@ -141,7 +127,6 @@ public class MainActivity extends Activity {
         if (on) ui.postDelayed(uncover, 12000);
     }
     private void route(String url) {
-        bar.setVisibility(Rules.isThread(url) ? View.GONE : View.VISIBLE);
         if (Rules.isThread(url)) lastThread = url;
         else if (Rules.isInbox(url)) lastThread = null;
     }
@@ -171,6 +156,7 @@ public class MainActivity extends Activity {
         @Override public void onPageFinished(WebView v, String url) {
             v.evaluateJavascript(guard, null);
             CookieManager.getInstance().flush();
+            if (upd) v.evaluateJavascript("window.__dmsUpd&&__dmsUpd(1)", null);
             openPending();
         }
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
@@ -326,7 +312,7 @@ public class MainActivity extends Activity {
             ui.postDelayed(new Runnable() { public void run() { web.loadUrl(Rules.INBOX); } }, 400);
         }
         Updater.daily(this, new Updater.Result() { public void done(int version, String apk, String notes, String error) {
-            update.setVisibility(version > 0 ? View.VISIBLE : View.GONE); } });
+            upd = version > 0; web.evaluateJavascript("window.__dmsUpd&&__dmsUpd(" + (upd ? 1 : 0) + ")", null); } });
     }
     @Override protected void onPause() { super.onPause(); visible = false; CookieManager.getInstance().flush(); }
     @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); web.destroy(); super.onDestroy(); }
@@ -334,13 +320,27 @@ public class MainActivity extends Activity {
     private void settings() { startActivity(new Intent(this, SettingsActivity.class)); }
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
     private int dp(int v) { return Ui.dp(this, v); }
-    private View icon(String glyph, String label, View.OnClickListener l) {
-        TextView v = Ui.text(this, glyph, 20, R.color.fg);
-        v.setGravity(Gravity.CENTER);
-        v.setContentDescription(label);
-        v.setOnClickListener(l);
-        v.setLayoutParams(new LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.MATCH_PARENT));
-        return v;
+    /** Called by guard.js on Instagram's page. Only reload, settings and a colour: nothing to read. */
+    private class Bridge {
+        @JavascriptInterface public void reload() { ui.post(new Runnable() { public void run() { if (ig()) web.reload(); } }); }
+        @JavascriptInterface public void settings() { ui.post(new Runnable() { public void run() { if (ig()) settings(); } }); }
+        @JavascriptInterface public void color(final String c) { ui.post(new Runnable() { public void run() {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)").matcher(c == null ? "" : c);
+            if (!ig() || !m.find()) return;
+            int col = android.graphics.Color.rgb(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
+            Ui.prefs(MainActivity.this).edit().putInt("bg", col).apply();
+            bars(col); } }); }
+    }
+    private boolean ig() { String u = web.getUrl(); return u != null && u.startsWith("https://www.instagram.com/"); }
+    private void bars(int col) {
+        barColor = col | 0xFF000000;
+        getWindow().setStatusBarColor(barColor);
+        getWindow().setNavigationBarColor(barColor);
+        root.setBackgroundColor(barColor);
+        if (cover != null) cover.setBackgroundColor(barColor);
+        int r = (barColor >> 16) & 255, g = (barColor >> 8) & 255, b = barColor & 255;
+        boolean light = (r * 299 + g * 587 + b * 114) / 1000 > 140;
+        getWindow().getDecorView().setSystemUiVisibility(light ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10 : 0);
     }
     private String asset(String n) {
         try (InputStream in = getAssets().open(n)) {
