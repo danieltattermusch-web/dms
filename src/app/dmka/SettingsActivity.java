@@ -45,11 +45,6 @@ public class SettingsActivity extends Activity {
             ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("DMS", log.isEmpty() ? "prázdné" : log));
             say(log.isEmpty() ? "Zatím nic nepřišlo." : "Zkopírováno."); } });
 
-        row("Záznam odpovědi", "Jak Instagram skládá zprávu (bez textů zpráv), pro opravu odpovědi tahem", new Runnable() { public void run() {
-            String log = Ui.prefs(SettingsActivity.this).getString("replylog", "");
-            ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("DMS", log.isEmpty() ? "prázdné" : log));
-            say(log.isEmpty() ? "Zatím nic. Zkus nejdřív potáhnout zprávu doprava." : "Zkopírováno."); } });
-
         head("Aktualizace");
         row("Zkontrolovat novou verzi", "Máš verzi " + Updater.current(this), new Runnable() { public void run() { check(); } });
         final String repo = Ui.prefs(this).getString("repo", "");

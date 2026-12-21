@@ -362,7 +362,6 @@ public class MainActivity extends Activity {
         web.loadUrl(Rules.INBOX);
     }
     private class Bridge {
-        @JavascriptInterface public void diag(final String d) { Ui.prefs(MainActivity.this).edit().putString("replylog", d == null ? "" : d.substring(0, Math.min(d.length(), 4000))).apply(); }
         @JavascriptInterface public void toast(final String t) { ui.post(new Runnable() { public void run() { if (ig()) Toast.makeText(MainActivity.this, t, Toast.LENGTH_LONG).show(); } }); }
         @JavascriptInterface public void inbox() { ui.post(new Runnable() { public void run() { command("inbox"); } }); }
         @JavascriptInterface public void reload() { ui.post(new Runnable() { public void run() { command("reload"); } }); }
