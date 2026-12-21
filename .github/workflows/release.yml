@@ -1,0 +1,20 @@
+name: Vydat verzi
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vytvořit release s APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N="${GITHUB_REF_NAME#v}"
+          F="apk/DMS-v$N.apk"
+          test -f "$F"
+          NOTES="$(cat "apk/v$N.txt" 2>/dev/null || echo "Verze $N")"
+          gh release create "$GITHUB_REF_NAME" "$F" --title "DMS $N" --notes "$NOTES"
