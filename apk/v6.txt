@@ -1,0 +1,1 @@
+Obnovení a nastavení vlevo nahoře, šipka v chatu vrací na seznam, odpověď tahem doprava.

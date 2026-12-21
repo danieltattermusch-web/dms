@@ -137,6 +137,7 @@ public class MainActivity extends Activity {
         public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             if (!r.isForMainFrame()) return false;
             Uri uri = r.getUrl();
+            if ("dms".equals(uri.getScheme())) { command(uri.getHost()); return true; }
             switch (gate(uri.toString())) {
                 case Rules.ALLOW: return false;
                 case Rules.EXTERNAL: external(uri); return true;
@@ -304,10 +305,7 @@ public class MainActivity extends Activity {
             moveTaskToBack(true); // stay loaded, so the next open is instant
             return;
         }
-        WebBackForwardList h = web.copyBackForwardList();
-        WebHistoryItem prev = h.getCurrentIndex() > 0 ? h.getItemAtIndex(h.getCurrentIndex() - 1) : null;
-        if (prev != null && prev.getUrl().startsWith("https://www.instagram.com/direct")) web.goBack();
-        else { lastThread = null; web.loadUrl(Rules.INBOX); }
+        inbox();
     }
 
     @Override protected void onNewIntent(Intent i) {
@@ -342,13 +340,31 @@ public class MainActivity extends Activity {
     @Override protected void onPause() { super.onPause(); visible = false; CookieManager.getInstance().flush(); }
     @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); web.destroy(); super.onDestroy(); }
 
-    private void settings() { startActivity(new Intent(this, SettingsActivity.class)); }
+    private void settings() {
+        try { startActivity(new Intent(this, SettingsActivity.class)); } catch (Exception e) { toast("Nastavení se nepodařilo otevřít"); }
+    }
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
     private int dp(int v) { return Ui.dp(this, v); }
     /** Called by guard.js on Instagram's page. Only reload, settings and a colour: nothing to read. */
+    /** reload / settings / inbox, from guard.js (bridge or dms:// link). */
+    private void command(String c) {
+        if (!ig()) return;
+        if ("reload".equals(c)) web.reload();
+        else if ("settings".equals(c)) settings();
+        else if ("inbox".equals(c)) inbox();
+    }
+    private void inbox() {
+        lastThread = null; lock = null;
+        WebBackForwardList h = web.copyBackForwardList();
+        for (int i = h.getCurrentIndex() - 1; i >= 0; i--) {
+            if (Rules.isInbox(h.getItemAtIndex(i).getUrl())) { web.goBackOrForward(i - h.getCurrentIndex()); return; }
+        }
+        web.loadUrl(Rules.INBOX);
+    }
     private class Bridge {
-        @JavascriptInterface public void reload() { ui.post(new Runnable() { public void run() { if (ig()) web.reload(); } }); }
-        @JavascriptInterface public void settings() { ui.post(new Runnable() { public void run() { if (ig()) settings(); } }); }
+        @JavascriptInterface public void inbox() { ui.post(new Runnable() { public void run() { command("inbox"); } }); }
+        @JavascriptInterface public void reload() { ui.post(new Runnable() { public void run() { command("reload"); } }); }
+        @JavascriptInterface public void settings() { ui.post(new Runnable() { public void run() { command("settings"); } }); }
         @JavascriptInterface public void color(final String c) { ui.post(new Runnable() { public void run() {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)").matcher(c == null ? "" : c);
             if (!ig() || !m.find()) return;
