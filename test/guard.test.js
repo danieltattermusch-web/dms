@@ -8,7 +8,7 @@ await p.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:p
 let bad=0;const t=(n,c)=>{console.log((c?'ok   ':'FAIL ')+n);if(!c)bad++};
 await p.goto('https://www.instagram.com/direct/inbox/');await p.evaluate(g);await p.evaluate(g);await p.waitForTimeout(300);
 t('tab bar hidden',!await p.isVisible('#nav'));t('list visible',await p.isVisible('#list'));t('composer visible',await p.isVisible('#tb'));t('search visible',await p.isVisible('input'));
-await p.click('#prof');t('profile click stays',p.url().endsWith('/direct/inbox/'));
+await p.click('#prof');await p.waitForLoadState();t('profile click opens story',new URL(p.url()).pathname==='/stories/petr/');await p.goto('https://www.instagram.com/direct/inbox/');await p.evaluate(g);await p.waitForTimeout(300);
 await p.evaluate(()=>{document.title='';__dmkaOpen('Petr')});await p.waitForTimeout(300);t('opens Petr, not his note',await p.title()==='P');
 await p.evaluate(()=>{document.title='';__dmkaOpen('Eva')});await p.waitForTimeout(300);t('two Evas: opens none',await p.title()==='');
 await p.evaluate(()=>{document.getElementById('nav').outerHTML=document.getElementById('nav').outerHTML.replace('data-dmka-hide','data-x')});await p.waitForTimeout(400);t('re-rendered bar hidden again',!await p.isVisible('#nav'));

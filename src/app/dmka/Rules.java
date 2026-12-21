@@ -13,7 +13,10 @@ final class Rules {
     private static final String[] FB = {"/login", "/login.php", "/dialog", "/oidc", "/checkpoint", "/two_step_verification",
         "/two_factor", "/recover", "/privacy/consent", "/auth_platform", "/cookie"};
 
-    static int decide(String url, boolean loggedIn) {
+    static int decide(String url, boolean loggedIn) { return decide(url, loggedIn, null); }
+
+    /** lock: the one story, post or reel opened from a chat; only that one may be shown. */
+    static int decide(String url, boolean loggedIn, String lock) {
         String host, path, scheme;
         try {
             // Only the part before the query matters; queries often hold characters URI refuses.
@@ -28,6 +31,8 @@ final class Rules {
         if (path == null || path.isEmpty()) path = "/";
         if (host.equals("instagram.com") || host.equals("www.instagram.com")) {
             if (has(IG, path)) return ALLOW;
+            String k = mediaKey(url);
+            if (k != null && k.equals(lock)) return ALLOW;
             return !loggedIn && !has(FEED, path) ? ALLOW : BLOCK; // signed out, "/" is the sign-in page
         }
         if (host.equals("l.instagram.com") || host.equals("lm.instagram.com") || host.equals("l.facebook.com")) return EXTERNAL;
@@ -36,6 +41,23 @@ final class Rules {
         if (is(host, "facebook.com"))
             return has(FB, path.replaceFirst("^/v[0-9.]+(?=/)", "")) ? ALLOW : BLOCK;
         return EXTERNAL;
+    }
+
+    /** Which single item a URL shows: "s:user" for someone's story, "m:code" for a post or reel, else null. */
+    static String mediaKey(String url) {
+        if (url == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+            "^https://(?:www\\.)?instagram\\.com(/[^?#]*)").matcher(url);
+        if (!m.find()) return null;
+        String[] p = m.group(1).replaceAll("/+$", "").split("/");
+        // p[0] is "" (leading slash)
+        if (p.length >= 3 && p[1].equals("stories")) {
+            if (p[2].equals("highlights")) return p.length >= 4 ? "h:" + p[3] : null;
+            return p[2].matches("[A-Za-z0-9._]{1,30}") ? "s:" + p[2].toLowerCase() : null;
+        }
+        if (p.length >= 3 && p[1].matches("p|reel|reels|tv") && p[2].matches("[A-Za-z0-9_-]{5,}")) return "m:" + p[2];
+        if (p.length >= 4 && p[2].matches("p|reel|tv") && p[3].matches("[A-Za-z0-9_-]{5,}")) return "m:" + p[3];
+        return null;
     }
 
     static boolean isInbox(String url) { return url != null && url.matches("https://www\\.instagram\\.com/direct/(inbox/?)?([?#].*)?"); }

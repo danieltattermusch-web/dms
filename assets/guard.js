@@ -21,6 +21,16 @@
     'background:rgba(127,127,127,.3);display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0}' +
     '#dms-pull::after{content:"";width:22px;height:22px;background:currentColor;-webkit-mask:' + mask(REFRESH) + '}' +
     '#dms-pull.spin::after{animation:dmsspin .8s linear infinite}@keyframes dmsspin{to{transform:rotate(360deg)}}';
+  css += 'html.dms-reel,html.dms-reel body,html.dms-reel body *{touch-action:pan-x pinch-zoom!important;overscroll-behavior:none!important}' +
+    'html.dms-reel [role="dialog"],html.dms-reel [role="dialog"] *{touch-action:auto!important}';
+  function onReel() { return document.documentElement.classList.contains('dms-reel'); }
+  var rx = 0, ry = 0;
+  window.addEventListener('touchstart', function (e) { if (e.touches.length) { rx = e.touches[0].clientX; ry = e.touches[0].clientY; } }, { capture: true, passive: true });
+  window.addEventListener('touchmove', function (e) {
+    if (!onReel() || e.touches.length !== 1 || (e.target.closest && e.target.closest('[role="dialog"]'))) return;
+    if (Math.abs(e.touches[0].clientY - ry) >= Math.abs(e.touches[0].clientX - rx)) { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); }
+  }, { capture: true, passive: false });
+  window.addEventListener('wheel', function (e) { if (onReel() && !(e.target.closest && e.target.closest('[role="dialog"]'))) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true, passive: false });
   function inDirect() { return location.pathname.indexOf('/direct') === 0; }
   function inInbox() { return /^\/direct\/(inbox\/?)?$/.test(location.pathname); }
   function style() {
@@ -30,7 +40,6 @@
     if (!s.isConnected) (document.head || document.documentElement).appendChild(s);
   }
   function nav() {
-    if (!inDirect()) return;
     var a = document.querySelector('a[href="/explore/"]') || document.querySelector('a[href="/reels/"]');
     if (!a) return;
     var best = null;
@@ -93,8 +102,13 @@
     var a = t.closest('a[href]');
     if (!a || !inDirect()) return;
     var u; try { u = new URL(a.href, location.href); } catch (x) { return; }
-    if (/^(www\.)?instagram\.com$/.test(u.hostname) && !ok.test(u.pathname)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (!/^(www\.)?instagram\.com$/.test(u.hostname) || ok.test(u.pathname) || media.test(u.pathname)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    var prof = /^\/([A-Za-z0-9._]{1,30})\/?$/.exec(u.pathname);
+    if (prof && reserved.indexOf(prof[1].toLowerCase()) < 0) location.assign('/stories/' + prof[1] + '/'); // a profile picture opens only their story
   }, true);
+  var media = /^\/((p|reel|reels|tv)\/[A-Za-z0-9_-]{5,}|[A-Za-z0-9._]+\/(p|reel|tv)\/[A-Za-z0-9_-]{5,}|stories\/[A-Za-z0-9._]+)(\/|$)/;
+  var reserved = ['direct', 'accounts', 'explore', 'reels', 'reel', 'p', 'tv', 'stories', 'challenge', 'about', 'developer', 'legal', 'privacy', 'terms', 'web', 'emails', 'session', 'oauth', 'create'];
   var ok = /^\/(direct|accounts|challenge|auth_platform|two_factor|consent|privacy|terms|legal|call|oauth|fxcal|security)(\/|$)/;
 
   // ---- pull down to refresh (chat list only; in a chat, pulling loads older messages)
@@ -163,7 +177,18 @@
     })();
   };
   var queued = false;
-  function scan() { queued = false; try { style(); nav(); header(); if (document.body) bg(); } catch (e) {} }
+  function mediaCode(path) { var m = /\/(?:p|reel|reels|tv)\/([A-Za-z0-9_-]{5,})/.exec(path || ''); return m ? m[1] : null; }
+  function single() {
+    var code = mediaCode(location.pathname), reel = /\/(reel|reels)\/[A-Za-z0-9_-]{5,}/.test(location.pathname);
+    document.documentElement.classList.toggle('dms-reel', reel);
+    if (!code) return;
+    var links = document.querySelectorAll('a[href*="/p/"],a[href*="/reel/"],a[href*="/reels/"],a[href*="/tv/"]');
+    for (var i = 0; i < links.length; i++) {
+      var c = mediaCode(links[i].getAttribute('href'));
+      if (c && c !== code && !links[i].hasAttribute('data-dmka-hide')) links[i].setAttribute('data-dmka-hide', '');
+    }
+  }
+  function scan() { queued = false; try { style(); nav(); header(); single(); if (document.body) bg(); } catch (e) {} }
   function queue() { if (!queued) { queued = true; setTimeout(scan, 100); } }
   scan();
   setInterval(scan, 1500);

@@ -30,6 +30,7 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler();
     private FrameLayout root, holder;
     private boolean upd;
+    private String lock, prevAllowed;
     private int barColor;
     private View cover, offline, custom;
     private WebChromeClient.CustomViewCallback customCb;
@@ -136,7 +137,7 @@ public class MainActivity extends Activity {
         public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             if (!r.isForMainFrame()) return false;
             Uri uri = r.getUrl();
-            switch (Rules.decide(uri.toString(), loggedIn())) {
+            switch (gate(uri.toString())) {
                 case Rules.ALLOW: return false;
                 case Rules.EXTERNAL: external(uri); return true;
                 case Rules.BLOCK: if (!Rules.isInbox(v.getUrl()) && !Rules.isThread(v.getUrl())) home(); return true;
@@ -145,13 +146,15 @@ public class MainActivity extends Activity {
         }
         @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
             // Fires for in-page navigation too, which is how Instagram switches screens.
-            if (Rules.decide(url, loggedIn()) == Rules.BLOCK) { home(); return; }
+            if (gate(url) == Rules.BLOCK) { home(); return; }
+            prevAllowed = url;
+            if (url.startsWith("https://www.instagram.com/direct")) lock = null;
             route(url);
         }
         @Override public void onPageStarted(WebView v, String url, Bitmap i) { failed = false; v.evaluateJavascript(guard, null); }
         @Override public void onPageCommitVisible(WebView v, String url) {
             v.evaluateJavascript(guard, null);
-            if (!failed && Rules.decide(url, loggedIn()) != Rules.BLOCK) { offline.setVisibility(View.GONE); cover(false); }
+            if (!failed && Rules.decide(url, loggedIn(), lock) != Rules.BLOCK) { offline.setVisibility(View.GONE); cover(false); }
         }
         @Override public void onPageFinished(WebView v, String url) {
             v.evaluateJavascript(guard, null);
@@ -173,8 +176,29 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Leaves a blocked page: back to the open chat, or to the list. */
+    /** A story, post or reel opened from a chat locks the app to that one item until it is closed. */
+    private int gate(String url) {
+        String k = Rules.mediaKey(url);
+        if (k != null && lock == null && prevAllowed != null && prevAllowed.startsWith("https://www.instagram.com/direct")) lock = k;
+        int d = Rules.decide(url, loggedIn(), lock);
+        if (d == Rules.BLOCK && lock != null && lock.startsWith("s:") && k == null
+                && url.matches("https://www\\.instagram\\.com/" + java.util.regex.Pattern.quote(lock.substring(2)) + "/?([?#].*)?"))
+            toast("Nemá aktivní příběh");
+        return d;
+    }
+
+    /** Leaves a blocked page: back to the chat it was opened from, or to the list. */
     private void home() {
+        lock = null;
+        WebBackForwardList h = web.copyBackForwardList();
+        for (int i = h.getCurrentIndex() - 1; i >= 0; i--) {
+            String u = h.getItemAtIndex(i).getUrl();
+            if (u != null && u.startsWith("https://www.instagram.com/direct")) {
+                final int steps = i - h.getCurrentIndex();
+                ui.post(new Runnable() { public void run() { web.stopLoading(); web.goBackOrForward(steps); } });
+                return;
+            }
+        }
         cover(true);
         final String to = lastThread != null ? lastThread : Rules.INBOX;
         ui.post(new Runnable() { public void run() { web.stopLoading(); web.loadUrl(to); } });
@@ -274,6 +298,7 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if (custom != null) { new Chrome().onHideCustomView(); return; }
         String url = web.getUrl();
+        if (url != null && Rules.mediaKey(url) != null) { home(); return; }
         if (url == null || Rules.isInbox(url) || !url.startsWith("https://www.instagram.com/direct")) {
             if (url != null && !Rules.isInbox(url) && web.canGoBack()) { web.goBack(); return; }
             moveTaskToBack(true); // stay loaded, so the next open is instant
