@@ -324,6 +324,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (Ui.listenerOn(this) && !NotifyService.connected) NotifyService.rebind(this);
         visible = true;
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancelAll();
         if (reloadWanted) {

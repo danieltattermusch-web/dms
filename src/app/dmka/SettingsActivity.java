@@ -29,15 +29,32 @@ public class SettingsActivity extends Activity {
         h.setTypeface(null, 1);
         col.addView(h);
 
-        head("Upozornění");
-        String l = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
-        boolean on = l != null && l.contains(getPackageName() + "/");
-        boolean may = Ui.canNotify(this);
-        row("Přebírat zprávy z Instagramu", on ? "Zapnuto" : "Vypnuto – klepni a povol DMS", new Runnable() { public void run() {
+        head("Upozornění – stav");
+        final boolean on = Ui.listenerOn(this), may = Ui.canNotify(this), ig = Ui.installed(this, NotifyService.IG);
+        if (on && !NotifyService.connected) NotifyService.rebind(this);
+        String fix = !ig ? "Nainstaluj oficiální Instagram a přihlas se v něm."
+            : !on ? "Klepni na 1. a zapni DMS."
+            : !may ? "Klepni na 3. a zapni upozornění DMS."
+            : Ui.prefs(this).getLong("igAt", 0) == 0 ? "Z Instagramu zatím nic nepřišlo: zkontroluj 4. a 5."
+            : "Vypadá to dobře.";
+        TextView f = Ui.text(this, fix, 16, R.color.fg);
+        f.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        col.addView(f);
+        row("1. Přístup k upozorněním", on ? (NotifyService.connected ? "Zapnuto, služba běží" : "Zapnuto, připojuji… (když to vydrží, vypni a zapni DMS)") : "VYPNUTO – klepni a zapni DMS", new Runnable() { public void run() {
             go(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); } });
-        if (!on) row("Android přístup nedovolí?", "Klepni → ⋮ vpravo nahoře → Povolit omezená nastavení", new Runnable() { public void run() { info(getPackageName()); } });
-        row("Upozornění DMS", may ? "Zapnuto" : "Vypnuto – klepni a zapni", new Runnable() { public void run() {
+        if (!on) row("   Je přepínač šedý?", "Klepni → ⋮ vpravo nahoře → Povolit omezená nastavení → zpět a zapni", new Runnable() { public void run() { info(getPackageName()); } });
+        row("2. Oficiální Instagram", ig ? "Nainstalovaný (musí v něm být přihlášený účet)" : "CHYBÍ – bez něj upozornění nepřijdou", new Runnable() { public void run() { info(NotifyService.IG); } });
+        row("3. Upozornění DMS", may ? "Zapnuto" : "VYPNUTO – klepni a zapni", new Runnable() { public void run() {
             go(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE", getPackageName())); } });
+        row("4. Upozornění Instagramu", "Musí být ZAPNUTÁ (jen Tiché), ne vypnutá. Klepni a zkontroluj", new Runnable() { public void run() {
+            go(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE", NotifyService.IG)); } });
+        row("5. Baterie", "Instagram i DMS: Neomezeno. Klepni u Instagramu → Baterie", new Runnable() { public void run() { info(NotifyService.IG); } });
+        row("Poslední upozornění z Instagramu", Ui.ago(this, "igAt") + " · zpráva " + Ui.ago(this, "dmAt") + " · ukázáno " + Ui.ago(this, "shownAt"), new Runnable() { public void run() { build(); } });
+        String err = Ui.prefs(this).getString("err", "");
+        if (!err.isEmpty()) row("Poslední chyba", err + " (" + Ui.ago(this, "errAt") + ")", new Runnable() { public void run() {
+            Ui.prefs(SettingsActivity.this).edit().remove("err").apply(); build(); } });
+        row("Poslat zkušební upozornění", "Ověří, že DMS umí upozornění ukázat", new Runnable() { public void run() {
+            say(NotifyService.test(SettingsActivity.this) ? "Odesláno. Přišlo?" : "Nepovedlo se, viz Poslední chyba."); } });
         row("Ztlumit původní Instagram", "Aby nezvonily obě appky: nastav upozornění na Tiché, nevypínej je", new Runnable() { public void run() {
             go(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE", NotifyService.IG)); } });
         row("Záznam upozornění", "Zkopíruje technické údaje bez jmen a textů zpráv", new Runnable() { public void run() {

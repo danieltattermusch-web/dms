@@ -18,25 +18,47 @@ public class NotifyService extends NotificationListenerService {
     static final String IG = "com.instagram.android", CHANNEL = "messages";
     static final ConcurrentHashMap<String, Notification.Action> REPLIES = new ConcurrentHashMap<String, Notification.Action>();
 
+    static volatile boolean connected;
+    static void mark(Context c, String key) { Ui.prefs(c).edit().putLong(key, System.currentTimeMillis()).apply(); }
+    static void error(Context c, String what) { Ui.prefs(c).edit().putString("err", what).putLong("errAt", System.currentTimeMillis()).apply(); }
+
+    /** Samsung often drops a listener after an install or update until it is asked to bind again. */
+    static void rebind(Context c) {
+        try {
+            NotificationListenerService.class.getMethod("requestRebind", android.content.ComponentName.class)
+                .invoke(null, new android.content.ComponentName(c, NotifyService.class));
+        } catch (Exception ignored) { }
+    }
+
+    public void onListenerDisconnected() { connected = false; rebind(this); }
+
     @Override public void onListenerConnected() {
+        connected = true;
+        mark(this, "conn");
         try { for (StatusBarNotification s : getActiveNotifications()) onNotificationPosted(s); } catch (Exception ignored) { }
     }
 
     @Override public void onNotificationPosted(StatusBarNotification s) {
         if (s == null || !IG.equals(s.getPackageName())) return;
         Notification n = s.getNotification();
+        mark(this, "igAt");
         boolean direct = isDirect(n), summary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
         log(n, direct, summary);
         if (!direct) return; // likes, calls and anything unknown stay exactly as Instagram sent them
         if (summary && hasChild(s)) return;
+        mark(this, "dmAt");
         if (MainActivity.visible) { cancelNotification(s.getKey()); return; }
-        if (show(s.getKey(), n)) cancelNotification(s.getKey());
+        if (show(s.getKey(), n)) { mark(this, "shownAt"); cancelNotification(s.getKey()); }
     }
 
     static boolean isDirect(Notification n) {
         if (Notification.CATEGORY_CALL.equals(n.category) || (n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return false;
-        String ch = channel(n), tpl = String.valueOf(n.extras.getString(Notification.EXTRA_TEMPLATE));
-        return Notification.CATEGORY_MESSAGE.equals(n.category) || tpl.contains("MessagingStyle") || ch.toLowerCase(Locale.ROOT).contains("direct");
+        String ch = channel(n).toLowerCase(Locale.ROOT), tpl = String.valueOf(n.extras.getString(Notification.EXTRA_TEMPLATE));
+        if (Notification.CATEGORY_MESSAGE.equals(n.category) || tpl.contains("MessagingStyle")) return true;
+        if (ch.matches(".*(direct|dm|message|msg|chat|thread|inbox).*")) return true;
+        // Only message notifications come with a reply box.
+        if (n.actions != null) for (Notification.Action a : n.actions) if (a.getRemoteInputs() != null && a.getRemoteInputs().length > 0) return true;
+        return false;
     }
     static String channel(Notification n) {
         try { return String.valueOf(Notification.class.getMethod("getChannelId").invoke(n)); } catch (Exception e) { return "?"; }
@@ -55,7 +77,7 @@ public class NotifyService extends NotificationListenerService {
     private boolean show(String key, Notification n) {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (!Ui.canNotify(this)) return false; // never swallow a message we can't show
+            if (!Ui.canNotify(this)) { error(this, "Upozornění DMS jsou vypnutá"); return false; } // never swallow a message we can't show
             NotificationManager.class.getMethod("createNotificationChannel", NotificationChannel.class)
                 .invoke(nm, new NotificationChannel(CHANNEL, "Zprávy", 4));
             Bundle x = n.extras;
@@ -87,7 +109,21 @@ public class NotifyService extends NotificationListenerService {
             }
             nm.notify(key, 1, b.build());
             return true;
-        } catch (Exception e) { return false; } // the original notification then stays in place
+        } catch (Exception e) { error(this, "Zobrazení selhalo: " + e); return false; } // the original notification then stays in place
+    }
+
+    static boolean test(Context c) {
+        try {
+            NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+            NotificationManager.class.getMethod("createNotificationChannel", NotificationChannel.class).invoke(nm, new NotificationChannel(CHANNEL, "Zprávy", 4));
+            Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Notification.Builder b = new Notification.Builder(c).setSmallIcon(R.drawable.ic_stat).setContentTitle("DMS")
+                .setContentText("Zkušební upozornění. Takhle budou vypadat zprávy.").setCategory(Notification.CATEGORY_MESSAGE).setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(c, 1, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+            Notification.Builder.class.getMethod("setChannelId", String.class).invoke(b, CHANNEL);
+            nm.notify("test", 2, b.build());
+            return true;
+        } catch (Exception e) { error(c, "Test selhal: " + e); return false; }
     }
 
     private static String messages(Parcelable[] list) {
