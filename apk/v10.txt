@@ -1,0 +1,1 @@
+Poslaný reel nejde odscrolovat na další, ani když se otevře uvnitř chatu.

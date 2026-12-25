@@ -353,6 +353,7 @@ public class MainActivity extends Activity {
         if ("reload".equals(c)) web.reload();
         else if ("settings".equals(c)) settings();
         else if ("inbox".equals(c)) inbox();
+        else if ("back".equals(c)) home();
     }
     private void inbox() {
         lastThread = null; lock = null;
@@ -364,6 +365,7 @@ public class MainActivity extends Activity {
     }
     private class Bridge {
         @JavascriptInterface public void toast(final String t) { ui.post(new Runnable() { public void run() { if (ig()) Toast.makeText(MainActivity.this, t, Toast.LENGTH_LONG).show(); } }); }
+        @JavascriptInterface public void back() { ui.post(new Runnable() { public void run() { command("back"); } }); }
         @JavascriptInterface public void inbox() { ui.post(new Runnable() { public void run() { command("inbox"); } }); }
         @JavascriptInterface public void reload() { ui.post(new Runnable() { public void run() { command("reload"); } }); }
         @JavascriptInterface public void settings() { ui.post(new Runnable() { public void run() { command("settings"); } }); }

@@ -183,9 +183,64 @@
 
   // ---- a shared post or reel: hide the others
   function mediaCode(path) { var m = /\/(?:p|reel|reels|tv)\/([A-Za-z0-9_-]{5,})/.exec(path || ''); return m ? m[1] : null; }
+  // A reel viewer is a scroll container of near-full-screen videos, wherever Instagram opens it.
+  var locked = [], lockedCode = null;
+  function scroller(el) {
+    for (var p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+      var cs = getComputedStyle(p);
+      if (/(auto|scroll)/.test(cs.overflowY) && p.scrollHeight > p.clientHeight + 40) return p;
+    }
+    var se = document.scrollingElement || document.documentElement;
+    return se.scrollHeight > se.clientHeight + 40 ? se : null;
+  }
+  function feeds() {
+    var v = document.querySelectorAll('video'), by = [];
+    for (var i = 0; i < v.length; i++) {
+      var h = Math.max(v[i].getBoundingClientRect().height, v[i].offsetHeight);
+      if (h < 200) continue;
+      var sc = scroller(v[i]); if (!sc) continue;
+      if (h < sc.clientHeight * 0.55) continue; // only videos that fill the viewer
+      var f = null; for (var j = 0; j < by.length; j++) if (by[j].sc === sc) f = by[j];
+      if (!f) { f = { sc: sc, n: 0 }; by.push(f); }
+      f.n++;
+    }
+    for (var k = 0; k < by.length; k++) {
+      var sc2 = by[k].sc, snap = getComputedStyle(sc2).scrollSnapType;
+      if (sc2.querySelector('[role="textbox"],textarea')) continue; // the chat itself, never lock it
+      if ((snap && snap !== 'none') || by[k].n >= 2 || /\/(reel|reels)\//.test(location.pathname)) lock(sc2);
+    }
+  }
+  function lock(sc) {
+    for (var i = 0; i < locked.length; i++) if (locked[i].sc === sc) return;
+    locked.push({ sc: sc, top: sc.scrollTop });
+    if (sc !== document.scrollingElement && sc !== document.documentElement) {
+      sc.style.setProperty('overflow-y', 'hidden', 'important');
+      sc.style.setProperty('touch-action', 'pan-x pinch-zoom', 'important');
+    }
+    document.documentElement.classList.add('dms-reel');
+  }
+  function keep() {
+    for (var i = locked.length - 1; i >= 0; i--) {
+      var l = locked[i];
+      if (!l.sc.isConnected) { locked.splice(i, 1); continue; }
+      if (Math.abs(l.sc.scrollTop - l.top) > 2) l.sc.scrollTop = l.top;
+    }
+    if (!locked.length && !/\/(reel|reels)\/[A-Za-z0-9_-]{5,}/.test(location.pathname)) document.documentElement.classList.remove('dms-reel');
+    // The address moved on to another post or reel: go back to the chat.
+    var code = mediaCode(location.pathname);
+    if (code && !lockedCode) lockedCode = code;
+    else if (!code && inDirect()) lockedCode = null;
+    else if (code && lockedCode && code !== lockedCode) { lockedCode = null; app('back'); }
+  }
+  window.addEventListener('scroll', function (e) {
+    var t = e.target === document ? (document.scrollingElement || document.documentElement) : e.target;
+    for (var i = 0; i < locked.length; i++) if (locked[i].sc === t && Math.abs(t.scrollTop - locked[i].top) > 2) t.scrollTop = locked[i].top;
+  }, true);
+  setInterval(function () { try { feeds(); keep(); } catch (e) {} }, 250);
+
   function single() {
     var code = mediaCode(location.pathname);
-    document.documentElement.classList.toggle('dms-reel', /\/(reel|reels)\/[A-Za-z0-9_-]{5,}/.test(location.pathname));
+    if (/\/(reel|reels)\/[A-Za-z0-9_-]{5,}/.test(location.pathname)) document.documentElement.classList.add('dms-reel');
     if (!code) return;
     var links = document.querySelectorAll('a[href*="/p/"],a[href*="/reel/"],a[href*="/reels/"],a[href*="/tv/"]');
     for (var i = 0; i < links.length; i++) {
